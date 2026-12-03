@@ -31,11 +31,16 @@ CASES = [
     ("99 cents (largest amount)", ["99"]),
     ("24 cents", ["24"]),
     ("98 cents (every kind of coin is needed)", ["98"]),
+    ("40 cents (two 20-cent coins)", ["40"]),
+    ("90 cents (two 20-cent coins after a 50-cent coin)", ["90"]),
     ("0 is rejected", ["0", "5"]),
     ("100 is rejected (more than 99)", ["100", "50"]),
     ("a large and a negative number are rejected", ["142", "-2", "79"]),
     ("a word and an empty answer are rejected", ["sixty", "", "26"]),
     ("decimal numbers are rejected", ["0.64", "64.5", "10"]),
+    ("00 is rejected (it is 0)", ["00", "7"]),
+    ("a word after a number out of range is rejected",
+     ["100", "hundred", "12"]),
 ]
 
 
@@ -121,6 +126,27 @@ def nb_coins(amount, coins=COINS):
     return sum(count for _, count in greedy_change(amount, coins))
 
 
+def nb_coins_at_most_once(amount):
+    """Return the number of coins given if each coin is used at most once."""
+    nb_given = 0
+    for coin in COINS:
+        if amount >= coin:
+            amount = amount - coin
+            nb_given = nb_given + 1
+    return nb_given
+
+
+def nb_coins_strict(amount, strict_coin):
+    """Return the number of coins given if strict_coin is only used when
+    the amount is greater than it (> instead of >=)."""
+    nb_given = 0
+    for coin in COINS:
+        while amount > coin or (amount == coin and coin != strict_coin):
+            amount = amount - coin
+            nb_given = nb_given + 1
+    return nb_given
+
+
 def explain_change(amount):
     """Return e.g. '64 = 1x50 + 1x10 + 2x2, so 4 coins'."""
     terms = " + ".join(f"{count}x{coin}"
@@ -175,6 +201,9 @@ def check_questions(stdout, stderr, return_code, answers):
             message += ("\nint() fails when the text is not a whole number: "
                         "check the text first (e.g. with str.isdigit()) "
                         "before converting it.")
+            if nb_prompts > 1:
+                message += (" Every new answer must go through all "
+                            "the checks again.")
         return message, rest
 
     if PROMPT in rest:
@@ -198,6 +227,15 @@ def explain_wrong_number(given, amount):
         return (f"Your program printed the amount ({amount}), but it should "
                 f"print the number of coins.")
     message = f"Your program printed {given}, but it should print {expected}."
+    if given == nb_coins_at_most_once(amount):
+        return (f"{message} It looks like each coin is given at most once: "
+                f"the same coin may be needed several times (use a while "
+                f"loop, or // to count them).")
+    for coin in COINS:
+        if given == nb_coins_strict(amount, coin):
+            return (f"{message} It looks like the {coin}-cent coin is not "
+                    f"used when the amount left is exactly {coin} cents: "
+                    f"check your conditions (> or >= ?).")
     # Which coin, if never used, would give the number printed?
     missing = []
     for coin in COINS:
@@ -268,7 +306,7 @@ def check_case(answers):
     if message is not None:
         return message
     amount = int(answers[-1])
-    if rest == str(nb_coins(amount)) + "\n":
+    if rest.removesuffix("\n") == str(nb_coins(amount)):
         return None
     return check_answer(rest, amount)
 
